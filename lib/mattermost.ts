@@ -48,20 +48,6 @@ export type MattermostTicketCreatedInput = {
   createdAt?: Date | string;
 };
 
-export type MattermostNewMessageInput = {
-  ticketCode: string;
-  ticketTitle: string;
-  ticketStatus?: MattermostTicketStatus;
-  reporterName?: string | null;
-  sender: "user" | "admin";
-  senderName?: string | null;
-  message: string;
-  attachmentUrl?: string | null;
-  attachmentCaption?: string | null;
-  attachmentFileName?: string | null;
-  createdAt?: Date | string;
-};
-
 export type MattermostTicketStatusChangedInput = {
   ticketCode: string;
   ticketTitle: string;
@@ -148,13 +134,6 @@ const toUnixTimestamp = (value?: Date | string): number | undefined => {
   return Math.floor(date.getTime() / 1000);
 };
 
-export const shouldNotifyMattermostForSender = (
-  sender: "user" | "admin"
-): boolean => {
-  if (sender === "user") return true;
-  return process.env.MATTERMOST_NOTIFY_ADMIN_MESSAGES?.trim().toLowerCase() === "true";
-};
-
 export const buildTicketCreatedPayload = (
   ticket: MattermostTicketCreatedInput
 ): MattermostPayload => {
@@ -183,60 +162,6 @@ export const buildTicketCreatedPayload = (
         ],
         footer: "IT Helpdesk",
         ts: toUnixTimestamp(ticket.createdAt),
-      },
-    ],
-  };
-};
-
-export const buildNewMessagePayload = (
-  input: MattermostNewMessageInput
-): MattermostPayload => {
-  const senderLabel =
-    input.sender === "admin"
-      ? `${input.senderName?.trim() || "Admin"} (Admin)`
-      : input.reporterName?.trim() || "Pelapor";
-  const statusLabel = input.ticketStatus
-    ? STATUS_LABELS[input.ticketStatus] ?? input.ticketStatus
-    : "-";
-  const adminUrl = getAdminDashboardUrl();
-
-  const cleanMessage = input.message.trim();
-  const attachmentLabel =
-    input.attachmentFileName?.trim() ||
-    input.attachmentCaption?.trim() ||
-    (input.attachmentUrl ? "Gambar / File" : "");
-
-  const bodyText = cleanMessage
-    ? truncateText(cleanMessage)
-    : attachmentLabel
-      ? `_Mengirim lampiran: ${attachmentLabel}_`
-      : "-";
-
-  const fields: MattermostAttachmentField[] = [
-    { short: true, title: "Pengirim", value: senderLabel },
-    { short: true, title: "Status Tiket", value: statusLabel },
-  ];
-
-  if (attachmentLabel) {
-    fields.push({
-      short: false,
-      title: "Lampiran",
-      value: attachmentLabel,
-    });
-  }
-
-  return {
-    text: `:speech_balloon: **Pesan Baru di Tiket ${input.ticketCode}** — ${escapeMarkdownInline(input.ticketTitle)}`,
-    attachments: [
-      {
-        fallback: `Pesan baru di tiket ${input.ticketCode} (${input.ticketTitle}) dari ${senderLabel}: ${bodyText}`,
-        color: "#6366F1",
-        title: `[${input.ticketCode}] ${input.ticketTitle}`,
-        ...(adminUrl ? { title_link: adminUrl } : {}),
-        text: bodyText,
-        fields,
-        footer: "IT Helpdesk",
-        ts: toUnixTimestamp(input.createdAt),
       },
     ],
   };
@@ -342,20 +267,6 @@ export const notifyMattermostTicketCreated = async (
     return await sendMattermostWebhook(buildTicketCreatedPayload(ticket));
   } catch (error) {
     console.error("[mattermost] Unexpected error on ticket_created:", error);
-    return false;
-  }
-};
-
-export const notifyMattermostNewMessage = async (
-  input: MattermostNewMessageInput
-): Promise<boolean> => {
-  if (!shouldNotifyMattermostForSender(input.sender)) {
-    return false;
-  }
-  try {
-    return await sendMattermostWebhook(buildNewMessagePayload(input));
-  } catch (error) {
-    console.error("[mattermost] Unexpected error on new_message:", error);
     return false;
   }
 };

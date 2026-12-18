@@ -2,10 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminSessionFromRequest } from "@/lib/admin-auth";
 import prisma from "@/lib/prisma";
 import { publishAdminEvent, publishTicketMessage } from "@/lib/realtime";
-import {
-  notifyMattermostNewMessage,
-  notifyMattermostTicketStatusChanged,
-} from "@/lib/mattermost";
+import { notifyMattermostTicketStatusChanged } from "@/lib/mattermost";
 import { toMessageResponse } from "@/lib/message-shape";
 import { signMessageAttachmentUrlWithSdk } from "@/lib/s3-upload-sdk";
 
@@ -335,25 +332,6 @@ export async function POST(
       createdAt: newMessage.createdAt.toISOString(),
     });
   }
-
-  const effectiveTicketStatus =
-    sender === "admin" && ticket.status === "OPEN"
-      ? ("IN_PROGRESS" as const)
-      : ticket.status;
-
-  void notifyMattermostNewMessage({
-    ticketCode: ticket.code,
-    ticketTitle: ticket.title,
-    ticketStatus: effectiveTicketStatus,
-    reporterName: ticket.reporterName,
-    sender,
-    senderName: sender === "admin" ? adminSession?.name : ticket.reporterName,
-    message: responseMessage.message,
-    attachmentUrl: responseMessage.attachmentUrl,
-    attachmentCaption: responseMessage.attachmentCaption,
-    attachmentFileName: responseMessage.attachmentFileName,
-    createdAt: newMessage.createdAt,
-  });
 
   return NextResponse.json(responseMessage, { status: 201 });
 }

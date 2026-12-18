@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
-  buildNewMessagePayload,
   buildTicketCreatedPayload,
   buildTicketStatusChangedPayload,
   notifyMattermostTicketStatusChanged,
   sendMattermostWebhook,
-  shouldNotifyMattermostForSender,
 } from "./mattermost";
 
 const ORIGINAL_ENV = { ...process.env };
@@ -43,37 +41,6 @@ describe("mattermost webhook helpers", () => {
       { short: true, title: "Prioritas", value: "Tinggi (HIGH)" },
       { short: true, title: "Kategori", value: "Hardware" },
     ]);
-  });
-
-  it("builds new message payload with attachment fallback when message is empty", () => {
-    const payload = buildNewMessagePayload({
-      ticketCode: "TIC-2048",
-      ticketTitle: "VPN tidak bisa connect",
-      ticketStatus: "IN_PROGRESS",
-      reporterName: "Siti",
-      sender: "user",
-      message: "",
-      attachmentUrl: "https://s3.example.com/screenshot.png",
-      attachmentFileName: "screenshot.png",
-    });
-
-    assert.match(payload.text || "", /Pesan Baru di Tiket TIC-2048/);
-    const attachment = payload.attachments?.[0];
-    assert.equal(attachment?.text, "_Mengirim lampiran: screenshot.png_");
-    assert.deepEqual(attachment?.fields, [
-      { short: true, title: "Pengirim", value: "Siti" },
-      { short: true, title: "Status Tiket", value: "Dikerjakan" },
-      { short: false, title: "Lampiran", value: "screenshot.png" },
-    ]);
-  });
-
-  it("notifies for user messages by default and gates admin messages behind env flag", () => {
-    delete process.env.MATTERMOST_NOTIFY_ADMIN_MESSAGES;
-    assert.equal(shouldNotifyMattermostForSender("user"), true);
-    assert.equal(shouldNotifyMattermostForSender("admin"), false);
-
-    process.env.MATTERMOST_NOTIFY_ADMIN_MESSAGES = "true";
-    assert.equal(shouldNotifyMattermostForSender("admin"), true);
   });
 
   it("skips sending when MATTERMOST_WEBHOOK_URL is missing or invalid", async () => {
