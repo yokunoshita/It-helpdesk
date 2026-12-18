@@ -1,14 +1,14 @@
 services:
   app:
     build: .
-    container_name: it-helpdesk-app
+    container_name: eticketing-app
     ports:
-      - "3006:3000"
+      - "5432:5432" # port app, bukan 5432
     env_file:
       - .env
     networks:
       - ithelpdesk-net
-      
+
 networks:
   ithelpdesk-net:
     external: true
