@@ -3,6 +3,7 @@ import { getAdminSessionFromRequest } from "@/lib/admin-auth";
 import prisma from "@/lib/prisma";
 import { toMessageResponse } from "@/lib/message-shape";
 import { signMessageAttachmentUrlWithSdk } from "@/lib/s3-upload-sdk";
+import { notifyMattermostTicketStatusChanged } from "@/lib/mattermost";
 
 export async function GET(
   req: Request,
@@ -142,6 +143,18 @@ export async function PATCH(
         ]
       : []),
   ]);
+
+  if (existing.status !== nextStatus) {
+    void notifyMattermostTicketStatusChanged({
+      ticketCode: updated.code,
+      ticketTitle: updated.title,
+      fromStatus: existing.status,
+      toStatus: nextStatus,
+      changedBy: session.name,
+      reporterName: updated.reporterName,
+      changedAt: updated.updatedAt,
+    });
+  }
 
   return NextResponse.json(updated);
 }

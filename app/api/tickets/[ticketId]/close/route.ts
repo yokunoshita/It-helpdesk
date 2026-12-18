@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { publishAdminEvent } from "@/lib/realtime";
+import { notifyMattermostTicketStatusChanged } from "@/lib/mattermost";
 
 export async function POST(
   _req: Request,
@@ -54,18 +55,29 @@ export async function POST(
   try {
     const ticketMeta = await prisma.ticket.findUnique({
       where: { id: updated.id },
-      select: { code: true, title: true },
+      select: { code: true, title: true, reporterName: true },
     });
     if (ticketMeta) {
+      const changedAt = updated.closedAt || new Date();
       publishAdminEvent({
-        id: `ticket_status_changed:${updated.id}:${updated.closedAt?.toISOString() || new Date().toISOString()}`,
+        id: `ticket_status_changed:${updated.id}:${changedAt.toISOString()}`,
         type: "ticket_status_changed",
         ticketId: updated.id,
         ticketCode: ticketMeta.code,
         title: ticketMeta.title,
         message: "Tiket diselesaikan oleh user.",
-        createdAt: (updated.closedAt || new Date()).toISOString(),
+        createdAt: changedAt.toISOString(),
         status: "CLOSED",
+      });
+      void notifyMattermostTicketStatusChanged({
+        ticketCode: ticketMeta.code,
+        ticketTitle: ticketMeta.title,
+        fromStatus: ticket.status,
+        toStatus: "CLOSED",
+        changedBy: ticketMeta.reporterName || "Pelapor",
+        reporterName: ticketMeta.reporterName,
+        note: "Tiket diselesaikan oleh pelapor.",
+        changedAt,
       });
     }
   } catch (error) {

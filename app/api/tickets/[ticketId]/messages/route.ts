@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminSessionFromRequest } from "@/lib/admin-auth";
 import prisma from "@/lib/prisma";
 import { publishAdminEvent, publishTicketMessage } from "@/lib/realtime";
+import { notifyMattermostTicketStatusChanged } from "@/lib/mattermost";
 import { toMessageResponse } from "@/lib/message-shape";
 import { signMessageAttachmentUrlWithSdk } from "@/lib/s3-upload-sdk";
 
@@ -297,6 +298,19 @@ export async function POST(
         });
       }
     });
+
+    if (statusChanged) {
+      void notifyMattermostTicketStatusChanged({
+        ticketCode: ticket.code,
+        ticketTitle: ticket.title,
+        fromStatus: ticket.status,
+        toStatus: nextStatus,
+        changedBy: adminSession?.name || "Admin",
+        reporterName: ticket.reporterName,
+        note: "Status otomatis berubah saat balasan admin pertama.",
+        changedAt: now,
+      });
+    }
   }
 
   const responseMessage = await signMessageAttachmentUrlWithSdk(
