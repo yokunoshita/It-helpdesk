@@ -3,7 +3,7 @@ import { getAdminSessionFromRequest } from "@/lib/admin-auth";
 import prisma from "@/lib/prisma";
 import { toMessageResponse } from "@/lib/message-shape";
 import { signMessageAttachmentUrlWithSdk } from "@/lib/s3-upload-sdk";
-import { notifyMattermostTicketStatusChanged } from "@/lib/mattermost";
+import { notifyTicketStatusChanged } from "@/lib/ticket-notifications";
 
 export async function GET(
   req: Request,
@@ -145,9 +145,10 @@ export async function PATCH(
   ]);
 
   if (existing.status !== nextStatus) {
-    void notifyMattermostTicketStatusChanged({
+    void notifyTicketStatusChanged({
       ticketCode: updated.code,
       ticketTitle: updated.title,
+      ticketDescription: updated.description,
       fromStatus: existing.status,
       toStatus: nextStatus,
       changedBy: session.name,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { publishAdminEvent } from "@/lib/realtime";
-import { notifyMattermostTicketCreated } from "@/lib/mattermost";
+import { notifyTicketCreated } from "@/lib/ticket-notifications";
 
 const REPORTER_COOKIE = "hd_reporter_key";
 const REPORTER_META_PREFIX = "reporter:";
@@ -303,7 +303,7 @@ export async function POST(req: Request) {
     } catch (error) {
       console.error("Failed to publish ticket_created event:", error);
     }
-    void notifyMattermostTicketCreated({
+    void notifyTicketCreated({
       code: ticket.code,
       title: ticket.title,
       description: ticket.description,

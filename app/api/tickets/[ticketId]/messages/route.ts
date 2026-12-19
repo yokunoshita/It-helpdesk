@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminSessionFromRequest } from "@/lib/admin-auth";
 import prisma from "@/lib/prisma";
 import { publishAdminEvent, publishTicketMessage } from "@/lib/realtime";
-import { notifyMattermostTicketStatusChanged } from "@/lib/mattermost";
+import { notifyTicketStatusChanged } from "@/lib/ticket-notifications";
 import { toMessageResponse } from "@/lib/message-shape";
 import { signMessageAttachmentUrlWithSdk } from "@/lib/s3-upload-sdk";
 
@@ -300,9 +300,10 @@ export async function POST(
     });
 
     if (statusChanged) {
-      void notifyMattermostTicketStatusChanged({
+      void notifyTicketStatusChanged({
         ticketCode: ticket.code,
         ticketTitle: ticket.title,
+        ticketDescription: ticket.description,
         fromStatus: ticket.status,
         toStatus: nextStatus,
         changedBy: adminSession?.name || "Admin",
