@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import { deriveTicketSlaState } from "@/lib/sla";
 import { toMessageResponse } from "@/lib/message-shape";
 import { signMessageAttachmentUrlWithSdk } from "@/lib/s3-upload-sdk";
-import { notifyMattermostTicketStatusChanged } from "@/lib/mattermost";
+import { notifyTicketStatusChanged } from "@/lib/ticket-notifications";
 
 export async function GET(
   req: Request,
@@ -199,9 +199,10 @@ export async function PATCH(
   ]);
 
   if (statusChanged) {
-    void notifyMattermostTicketStatusChanged({
+    void notifyTicketStatusChanged({
       ticketCode: updated.code,
       ticketTitle: updated.title,
+      ticketDescription: updated.description,
       fromStatus: ticket.status,
       toStatus: nextStatus,
       changedBy: session.name,

@@ -1,15 +1,26 @@
-export type MattermostTicketPriority = "LOW" | "MEDIUM" | "HIGH";
-export type MattermostTicketCategory =
-  | "HARDWARE"
-  | "SOFTWARE"
-  | "NETWORK"
-  | "ACCOUNT"
-  | "OTHER";
-export type MattermostTicketStatus =
-  | "OPEN"
-  | "IN_PROGRESS"
-  | "WAITING"
-  | "CLOSED";
+import {
+  CATEGORY_LABELS,
+  PRIORITY_COLORS,
+  PRIORITY_LABELS,
+  STATUS_COLORS,
+  STATUS_LABELS,
+  TicketCreatedNotificationInput,
+  TicketStatusChangedNotificationInput,
+  WebhookTicketCategory,
+  WebhookTicketPriority,
+  WebhookTicketStatus,
+  escapeMarkdownInline,
+  getAdminDashboardUrl,
+  parseValidHttpUrl,
+  postJsonWebhook,
+  prependMention,
+  toUnixTimestamp,
+  truncateText,
+} from "./ticket-webhook-common";
+
+export type MattermostTicketPriority = WebhookTicketPriority;
+export type MattermostTicketCategory = WebhookTicketCategory;
+export type MattermostTicketStatus = WebhookTicketStatus;
 
 export type MattermostAttachmentField = {
   short?: boolean;
@@ -37,102 +48,9 @@ export type MattermostPayload = {
   attachments?: MattermostAttachment[];
 };
 
-export type MattermostTicketCreatedInput = {
-  code: string;
-  title: string;
-  description: string;
-  priority: MattermostTicketPriority;
-  category: MattermostTicketCategory;
-  reporterName?: string | null;
-  reporterLocation?: string | null;
-  createdAt?: Date | string;
-};
-
-export type MattermostTicketStatusChangedInput = {
-  ticketCode: string;
-  ticketTitle: string;
-  fromStatus: MattermostTicketStatus;
-  toStatus: MattermostTicketStatus;
-  changedBy?: string | null;
-  reporterName?: string | null;
-  note?: string | null;
-  changedAt?: Date | string;
-};
-
-const DEFAULT_TIMEOUT_MS = 5000;
-const MAX_BODY_LENGTH = 800;
-
-const PRIORITY_LABELS: Record<MattermostTicketPriority, string> = {
-  LOW: "Rendah (LOW)",
-  MEDIUM: "Sedang (MEDIUM)",
-  HIGH: "Tinggi (HIGH)",
-};
-
-const PRIORITY_COLORS: Record<MattermostTicketPriority, string> = {
-  LOW: "#3B82F6",
-  MEDIUM: "#F59E0B",
-  HIGH: "#EF4444",
-};
-
-const CATEGORY_LABELS: Record<MattermostTicketCategory, string> = {
-  HARDWARE: "Hardware",
-  SOFTWARE: "Software",
-  NETWORK: "Jaringan",
-  ACCOUNT: "Akun",
-  OTHER: "Lainnya",
-};
-
-const STATUS_LABELS: Record<MattermostTicketStatus, string> = {
-  OPEN: "Baru",
-  IN_PROGRESS: "Dikerjakan",
-  WAITING: "Menunggu",
-  CLOSED: "Selesai",
-};
-
-const STATUS_COLORS: Record<MattermostTicketStatus, string> = {
-  OPEN: "#6366F1",
-  IN_PROGRESS: "#3B82F6",
-  WAITING: "#F59E0B",
-  CLOSED: "#10B981",
-};
-
-const truncateText = (value: string, maxLength = MAX_BODY_LENGTH): string => {
-  const normalized = value.trim();
-  if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, maxLength - 3)}...`;
-};
-
-const escapeMarkdownInline = (value: string): string =>
-  value.replace(/([\\`*_{}[\]()#+\-!|>])/g, "\\$1");
-
-const parseValidHttpUrl = (rawUrl: string | undefined): string | null => {
-  const trimmed = rawUrl?.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return null;
-    }
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-};
-
-const getAdminDashboardUrl = (): string | undefined => {
-  const baseUrl = parseValidHttpUrl(
-    process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_APP_URL
-  );
-  if (!baseUrl) return undefined;
-  return `${baseUrl.replace(/\/+$/, "")}/admin`;
-};
-
-const toUnixTimestamp = (value?: Date | string): number | undefined => {
-  if (!value) return undefined;
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return undefined;
-  return Math.floor(date.getTime() / 1000);
-};
+export type MattermostTicketCreatedInput = TicketCreatedNotificationInput;
+export type MattermostTicketStatusChangedInput =
+  TicketStatusChangedNotificationInput;
 
 export const buildTicketCreatedPayload = (
   ticket: MattermostTicketCreatedInput
@@ -146,19 +64,22 @@ export const buildTicketCreatedPayload = (
   const description = truncateText(ticket.description || "-");
 
   return {
-    text: `:ticket: **Tiket Baru: ${ticket.code}** — ${escapeMarkdownInline(ticket.title)}`,
+    text: prependMention(
+      process.env.MATTERMOST_WEBHOOK_MENTION,
+      `:ticket: **Tiket Baru: ${ticket.code}** — ${escapeMarkdownInline(ticket.title)}`
+    ),
     attachments: [
       {
         fallback: `Tiket baru ${ticket.code}: ${ticket.title} (Pelapor: ${reporterName}, Prioritas: ${priorityLabel}, Kategori: ${categoryLabel})`,
         color,
         title: `[${ticket.code}] ${ticket.title}`,
         ...(adminUrl ? { title_link: adminUrl } : {}),
-        text: description,
         fields: [
           { short: true, title: "Pelapor", value: reporterName },
           { short: true, title: "Lokasi", value: reporterLocation },
           { short: true, title: "Prioritas", value: priorityLabel },
           { short: true, title: "Kategori", value: categoryLabel },
+          { short: false, title: "Deskripsi Masalah", value: description },
         ],
         footer: "IT Helpdesk",
         ts: toUnixTimestamp(ticket.createdAt),
@@ -176,12 +97,18 @@ export const buildTicketStatusChangedPayload = (
   const reporterLabel = input.reporterName?.trim() || "Pelapor";
   const color = STATUS_COLORS[input.toStatus] ?? "#3B82F6";
   const adminUrl = getAdminDashboardUrl();
+  const ticketDescription = input.ticketDescription?.trim()
+    ? truncateText(input.ticketDescription)
+    : "-";
   const noteText = input.note?.trim()
     ? `\n_${truncateText(input.note, 300)}_`
     : "";
 
   return {
-    text: `:arrows_counterclockwise: **Status Tiket ${input.ticketCode} Berubah: ${fromLabel} → ${toLabel}** — ${escapeMarkdownInline(input.ticketTitle)}`,
+    text: prependMention(
+      process.env.MATTERMOST_WEBHOOK_MENTION,
+      `:arrows_counterclockwise: **Status Tiket ${input.ticketCode} Berubah: ${fromLabel} → ${toLabel}** — ${escapeMarkdownInline(input.ticketTitle)}`
+    ),
     attachments: [
       {
         fallback: `Status tiket ${input.ticketCode} (${input.ticketTitle}) berubah dari ${fromLabel} ke ${toLabel} oleh ${changedByLabel}`,
@@ -194,6 +121,11 @@ export const buildTicketStatusChangedPayload = (
           { short: true, title: "Status Baru", value: toLabel },
           { short: true, title: "Diubah Oleh", value: changedByLabel },
           { short: true, title: "Pelapor", value: reporterLabel },
+          {
+            short: false,
+            title: "Deskripsi Masalah",
+            value: ticketDescription,
+          },
         ],
         footer: "IT Helpdesk",
         ts: toUnixTimestamp(input.changedAt),
@@ -209,17 +141,6 @@ export const sendMattermostWebhook = async (
     timeoutMs?: number;
   }
 ): Promise<boolean> => {
-  const rawWebhookUrl = process.env.MATTERMOST_WEBHOOK_URL;
-  if (!rawWebhookUrl?.trim()) {
-    return false;
-  }
-
-  const webhookUrl = parseValidHttpUrl(rawWebhookUrl);
-  if (!webhookUrl) {
-    console.error("[mattermost] Invalid MATTERMOST_WEBHOOK_URL, skipping webhook.");
-    return false;
-  }
-
   const channel = process.env.MATTERMOST_WEBHOOK_CHANNEL?.trim();
   const username =
     process.env.MATTERMOST_WEBHOOK_USERNAME?.trim() || "IT Helpdesk";
@@ -232,32 +153,13 @@ export const sendMattermostWebhook = async (
     ...(iconUrl ? { icon_url: iconUrl } : {}),
   };
 
-  const fetchFn = options?.fetchImpl ?? fetch;
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-
-  try {
-    const response = await fetchFn(webhookUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(enrichedPayload),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-
-    if (!response.ok) {
-      const responseText = await response.text().catch(() => "");
-      console.error(
-        `[mattermost] Webhook request failed with status ${response.status}: ${responseText.slice(0, 300)}`
-      );
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error("[mattermost] Failed to send webhook notification:", error);
-    return false;
-  }
+  return postJsonWebhook(
+    process.env.MATTERMOST_WEBHOOK_URL,
+    "MATTERMOST_WEBHOOK_URL",
+    "mattermost",
+    enrichedPayload,
+    options
+  );
 };
 
 export const notifyMattermostTicketCreated = async (

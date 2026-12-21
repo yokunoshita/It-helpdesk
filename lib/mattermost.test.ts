@@ -34,12 +34,17 @@ describe("mattermost webhook helpers", () => {
     assert.equal(attachment?.color, "#EF4444");
     assert.equal(attachment?.title, "[TIC-1024] Printer lantai 2 error");
     assert.equal(attachment?.title_link, "https://helpdesk.example.com/admin");
-    assert.equal(attachment?.text, "Kertas macet terus sejak pagi");
+    assert.equal(attachment?.text, undefined);
     assert.deepEqual(attachment?.fields, [
       { short: true, title: "Pelapor", value: "Budi" },
       { short: true, title: "Lokasi", value: "Lantai 2" },
       { short: true, title: "Prioritas", value: "Tinggi (HIGH)" },
       { short: true, title: "Kategori", value: "Hardware" },
+      {
+        short: false,
+        title: "Deskripsi Masalah",
+        value: "Kertas macet terus sejak pagi",
+      },
     ]);
   });
 
@@ -99,6 +104,7 @@ describe("mattermost webhook helpers", () => {
     const payload = buildTicketStatusChangedPayload({
       ticketCode: "TIC-3001",
       ticketTitle: "WiFi ruang rapat putus",
+      ticketDescription: "Tidak bisa connect sejak jam 9 pagi",
       fromStatus: "IN_PROGRESS",
       toStatus: "CLOSED",
       changedBy: "Hanafi",
@@ -124,6 +130,11 @@ describe("mattermost webhook helpers", () => {
       { short: true, title: "Status Baru", value: "Selesai" },
       { short: true, title: "Diubah Oleh", value: "Hanafi" },
       { short: true, title: "Pelapor", value: "Rina" },
+      {
+        short: false,
+        title: "Deskripsi Masalah",
+        value: "Tidak bisa connect sejak jam 9 pagi",
+      },
     ]);
   });
 
@@ -136,5 +147,29 @@ describe("mattermost webhook helpers", () => {
       toStatus: "OPEN",
     });
     assert.equal(sent, false);
+  });
+
+  it("prepends configured MATTERMOST_WEBHOOK_MENTION to top-level text", () => {
+    process.env.MATTERMOST_WEBHOOK_MENTION = "@it-support @hanafi";
+
+    const createdPayload = buildTicketCreatedPayload({
+      code: "TIC-4001",
+      title: "Server down",
+      description: "Tidak bisa diakses",
+      priority: "HIGH",
+      category: "NETWORK",
+    });
+    assert.match(createdPayload.text || "", /^@it-support @hanafi :ticket:/);
+
+    const statusPayload = buildTicketStatusChangedPayload({
+      ticketCode: "TIC-4001",
+      ticketTitle: "Server down",
+      fromStatus: "OPEN",
+      toStatus: "IN_PROGRESS",
+    });
+    assert.match(
+      statusPayload.text || "",
+      /^@it-support @hanafi :arrows_counterclockwise:/
+    );
   });
 });

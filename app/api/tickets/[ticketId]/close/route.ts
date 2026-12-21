@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { publishAdminEvent } from "@/lib/realtime";
-import { notifyMattermostTicketStatusChanged } from "@/lib/mattermost";
+import { notifyTicketStatusChanged } from "@/lib/ticket-notifications";
 
 export async function POST(
   _req: Request,
@@ -55,7 +55,7 @@ export async function POST(
   try {
     const ticketMeta = await prisma.ticket.findUnique({
       where: { id: updated.id },
-      select: { code: true, title: true, reporterName: true },
+      select: { code: true, title: true, description: true, reporterName: true },
     });
     if (ticketMeta) {
       const changedAt = updated.closedAt || new Date();
@@ -69,9 +69,10 @@ export async function POST(
         createdAt: changedAt.toISOString(),
         status: "CLOSED",
       });
-      void notifyMattermostTicketStatusChanged({
+      void notifyTicketStatusChanged({
         ticketCode: ticketMeta.code,
         ticketTitle: ticketMeta.title,
+        ticketDescription: ticketMeta.description,
         fromStatus: ticket.status,
         toStatus: "CLOSED",
         changedBy: ticketMeta.reporterName || "Pelapor",
